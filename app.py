@@ -157,7 +157,7 @@ if "saved_modules" not in st.session_state:
 # 4. Login Screen
 # -----------------------------
 def show_login_screen():
-    st.title("🔐 AI Learning Assistant – Login")
+    st.title("🔐 Your Learning Assistant – Login")
 
     st.write("Use one of the demo user IDs to log in:")
     st.code("E0001  (Passive Explorer)\nE0002  (Structured Performer)\nE0003  (Deep Diver)")
@@ -186,7 +186,7 @@ def show_main_app():
     # Top bar with logout
     top_col1, top_col2 = st.columns([3, 1])
     with top_col1:
-        st.title("🧠 AI Learning Assistant – Prototype")
+        st.title("🧠 Your Learning Assistant – Prototype")
     with top_col2:
         st.write("")
         if st.button("Logout"):
@@ -207,7 +207,7 @@ def show_main_app():
         st.markdown(f"**Learning Style Hint:** Prefers **{selected_user['dominant_format']}** content.")
         st.markdown("---")
 
-        st.subheader("🎯 Recommended Modules (AI Scored)")
+        st.subheader("🎯 Recommended Modules")
 
         scored = score_modules_for_learner(selected_user, modules_df)
         display_cols = ["module_id", "title", "type", "rating", "completion_rate", "duration_min", "FinalScore"]
