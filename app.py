@@ -12,7 +12,7 @@ st.set_page_config(page_title="AI Learning Assistant", layout="wide")
 # 1. Sample Data (Users + Modules)
 # -----------------------------
 
-# Simulated learner profiles (these play the role of employee_id + cluster + behavior)
+# Simulated learner profiles
 learners = [
     {
         "user_id": "E0001",
@@ -91,7 +91,6 @@ def compute_FMS(module_type, dominant_format):
     # Format Match Score: 1.0 if exact match, 0.5 if reasonable alt, else 0
     if module_type == dominant_format:
         return 1.0
-    # Simple secondary mapping: quizzes/videos considered "nearby"
     if (module_type, dominant_format) in [("Quiz", "Video"), ("Video", "Quiz")]:
         return 0.5
     return 0.0
@@ -146,78 +145,74 @@ def score_modules_for_learner(learner_row, modules_df):
 # -----------------------------
 # 3. Session State Init
 # -----------------------------
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+if "user_id" not in st.session_state:
+    st.session_state.user_id = None
 if "saved_modules" not in st.session_state:
     st.session_state.saved_modules = []  # list of module_ids
 
 
 # -----------------------------
-# 4. Sidebar – "Login" / Profile Selection
+# 4. Login Screen
 # -----------------------------
-st.sidebar.header("User Login / Profile")
+def show_login_screen():
+    st.title("🔐 AI Learning Assistant – Login")
 
-user_options = learners_df["name"].tolist()
-selected_user_name = st.sidebar.selectbox("Select a learner profile:", user_options)
+    st.write("Use one of the demo user IDs to log in:")
+    st.code("E0001  (Passive Explorer)\nE0002  (Structured Performer)\nE0003  (Deep Diver)")
 
-selected_user = learners_df[learners_df["name"] == selected_user_name].iloc[0]
+    username = st.text_input("User ID")
+    password = st.text_input("Password (demo only, not validated)", type="password")
 
-
-st.sidebar.markdown("---")
-st.sidebar.write("**Persona:**", selected_user["persona"])
-st.sidebar.write("**Cluster ID:**", int(selected_user["cluster"]))
-st.sidebar.write("**Dominant Format:**", selected_user["dominant_format"])
-st.sidebar.write("**Avg Quiz Score:**", f"{selected_user['avg_score']}")
-st.sidebar.write("**Completion Rate:**", f"{selected_user['completion_rate']*100:.0f}%")
-
-st.sidebar.markdown("---")
-st.sidebar.caption("In a real system, this would be resolved from employee_id "
-                   "and their historical learning data.")
+    if st.button("Login"):
+        # Simple mock auth: check if user_id exists
+        if username in learners_df["user_id"].values:
+            st.session_state.logged_in = True
+            st.session_state.user_id = username
+            st.success(f"Logged in as {username}")
+            st.experimental_rerun()
+        else:
+            st.error("Invalid user ID. Try E0001, E0002, or E0003.")
 
 
 # -----------------------------
-# 5. Main Layout – Two Columns
+# 5. Main App (after login)
 # -----------------------------
-st.title("🧠 AI Learning Assistant – Working Prototype")
+def show_main_app():
+    # Get logged-in user
+    selected_user = learners_df[learners_df["user_id"] == st.session_state.user_id].iloc[0]
 
-col_left, col_right = st.columns([2, 1])
+    # Top bar with logout
+    top_col1, top_col2 = st.columns([3, 1])
+    with top_col1:
+        st.title("🧠 AI Learning Assistant – Prototype")
+    with top_col2:
+        st.write("")
+        if st.button("Logout"):
+            st.session_state.logged_in = False
+            st.session_state.user_id = None
+            st.session_state.saved_modules = []
+            st.experimental_rerun()
 
-# Left: learner summary + recommendations
-with col_left:
-    st.subheader("👤 Learner Overview")
-    st.markdown(f"**Name:** {selected_user['name']}")
-    st.markdown(f"**Persona:** {selected_user['persona']}")
-    st.markdown(f"**Behaviour Summary:** {selected_user['description']}")
-    st.markdown(f"**Learning Style Hint:** Prefers **{selected_user['dominant_format']}** content.")
-    st.markdown("---")
+    col_left, col_right = st.columns([2, 1])
 
-    st.subheader("🎯 Recommended Modules (AI Scored)")
-
-    scored = score_modules_for_learner(selected_user, modules_df)
-    display_cols = ["module_id", "title", "type", "rating", "completion_rate", "duration_min", "FinalScore"]
-    display_df = scored[display_cols].copy()
-    display_df.rename(columns={
-        "module_id": "Module ID",
-        "title": "Title",
-        "type": "Type",
-        "rating": "Rating",
-        "completion_rate": "Completion %",
-        "duration_min": "Duration (min)",
-        "FinalScore": "Final Score"
-    }, inplace=True)
-
-    st.dataframe(display_df.style.format({"Rating": "{:.1f}",
-                                          "Completion %": "{:.0f}",
-                                          "Duration (min)": "{:.0f}",
-                                          "Final Score": "{:.3f}"}),
-                 use_container_width=True)
-
-    st.caption("Final Score is computed using format match, module quality, difficulty fit, engagement similarity, "
-               "and cluster popularity, as defined in your hybrid scoring formula.")
-
-    if st.session_state.saved_modules:
+    # Left: learner summary + recommendations
+    with col_left:
+        st.subheader("👤 Learner Overview")
+        st.markdown(f"**User ID:** {selected_user['user_id']}")
+        st.markdown(f"**Name (profile):** {selected_user['name']}")
+        st.markdown(f"**Persona:** {selected_user['persona']}")
+        st.markdown(f"**Behaviour Summary:** {selected_user['description']}")
+        st.markdown(f"**Learning Style Hint:** Prefers **{selected_user['dominant_format']}** content.")
         st.markdown("---")
-        st.subheader("📌 Saved for Later")
-        saved_df = scored[scored["module_id"].isin(st.session_state.saved_modules)][display_cols]
-        saved_df.rename(columns={
+
+        st.subheader("🎯 Recommended Modules (AI Scored)")
+
+        scored = score_modules_for_learner(selected_user, modules_df)
+        display_cols = ["module_id", "title", "type", "rating", "completion_rate", "duration_min", "FinalScore"]
+        display_df = scored[display_cols].copy()
+        display_df.rename(columns={
             "module_id": "Module ID",
             "title": "Title",
             "type": "Type",
@@ -226,88 +221,126 @@ with col_left:
             "duration_min": "Duration (min)",
             "FinalScore": "Final Score"
         }, inplace=True)
-        st.table(saved_df.style.format({"Rating": "{:.1f}",
-                                        "Completion %": "{:.0f}",
-                                        "Duration (min)": "{:.0f}",
-                                        "Final Score": "{:.3f}"}))
 
+        st.dataframe(display_df.style.format({
+            "Rating": "{:.1f}",
+            "Completion %": "{:.0f}",
+            "Duration (min)": "{:.0f}",
+            "Final Score": "{:.3f}"
+        }), use_container_width=True)
 
-# Right: Assistant-like Interaction
-with col_right:
-    st.subheader("💬 Learning Assistant")
+        st.caption(
+            "Final Score is computed using format match, module quality, difficulty fit, "
+            "engagement similarity, and cluster popularity."
+        )
 
-    # Pick the top recommendation
-    top = scored.iloc[0]
-    st.markdown("**Today’s primary recommendation:**")
-    st.markdown(f"- **{top['module_id']} – {top['title']}**")
-    st.markdown(f"- Type: **{top['type']}**, Rating: **{top['rating']:.1f}**, "
-                f"Completion: **{top['completion_rate']:.0f}%**, "
-                f"Score: **{top['FinalScore']:.3f}**")
+        if st.session_state.saved_modules:
+            st.markdown("---")
+            st.subheader("📌 Saved for Later")
+            saved_df = scored[scored["module_id"].isin(st.session_state.saved_modules)][display_cols]
+            saved_df.rename(columns={
+                "module_id": "Module ID",
+                "title": "Title",
+                "type": "Type",
+                "rating": "Rating",
+                "completion_rate": "Completion %",
+                "duration_min": "Duration (min)",
+                "FinalScore": "Final Score"
+            }, inplace=True)
+            st.table(saved_df.style.format({
+                "Rating": "{:.1f}",
+                "Completion %": "{:.0f}",
+                "Duration (min)": "{:.0f}",
+                "Final Score": "{:.3f}"
+            }))
 
-    # Basic explanation from AI logic perspective
-    expl_parts = []
-    if top["FMS"] > 0.8:
-        expl_parts.append("matches your preferred content format")
-    if top["MQS"] > 0.7:
-        expl_parts.append("has high quality based on ratings and completion")
-    if top["DFS"] > 0.8:
-        expl_parts.append("is well aligned with your current difficulty level")
-    if top["CPS"] > 0.5:
-        expl_parts.append("is widely completed by learners similar to you")
+    # Right: Assistant-like Interaction
+    with col_right:
+        st.subheader("💬 Learning Assistant")
 
-    if expl_parts:
-        reason_text = "; ".join(expl_parts)
-    else:
-        reason_text = "fits your overall learning pattern"
+        scored = score_modules_for_learner(selected_user, modules_df)
+        top = scored.iloc[0]
 
-    st.markdown(f"**Why this module?** It {reason_text}.")
+        st.markdown("**Today’s primary recommendation:**")
+        st.markdown(f"- **{top['module_id']} – {top['title']}**")
+        st.markdown(
+            f"- Type: **{top['type']}**, Rating: **{top['rating']:.1f}**, "
+            f"Completion: **{top['completion_rate']:.0f}%**, "
+            f"Score: **{top['FinalScore']:.3f}**"
+        )
 
-    # Action buttons: simulate Start / Save
-    start_col, save_col = st.columns(2)
-    with start_col:
-        if st.button("▶️ Start Module"):
-            st.success(f"Great choice! Launching **{top['module_id']} – {top['title']}** (simulated).")
-    with save_col:
-        if st.button("📌 Save for Later"):
-            if top["module_id"] not in st.session_state.saved_modules:
-                st.session_state.saved_modules.append(top["module_id"])
-            st.info(f"Saved **{top['module_id']} – {top['title']}** to your list.")
+        expl_parts = []
+        if top["FMS"] > 0.8:
+            expl_parts.append("matches your preferred content format")
+        if top["MQS"] > 0.7:
+            expl_parts.append("has high quality based on ratings and completion")
+        if top["DFS"] > 0.8:
+            expl_parts.append("is well aligned with your current difficulty level")
+        if top["CPS"] > 0.5:
+            expl_parts.append("is widely completed by learners similar to you")
 
-    st.markdown("---")
-    st.markdown("**Ask or refine your recommendation:**")
-    user_msg = st.text_input("e.g., 'shorter', 'easier', 'more advanced', 'less security, more communication'")
-
-    if st.button("Ask Assistant"):
-        msg = (user_msg or "").lower().strip()
-        reply = ""
-
-        # Filtered suggestions based on simple rules
-        filtered = scored.copy()
-
-        if "short" in msg or "shorter" in msg:
-            filtered = filtered.sort_values(["duration_min", "FinalScore"], ascending=[True, False])
-            reply = "You asked for something shorter. Here are a few high-scoring short options:\n\n"
-        elif "easy" in msg or "easier" in msg:
-            filtered = filtered.sort_values(["DFS", "FinalScore"], ascending=[False, False])
-            reply = "You asked for something easier or well within your comfort zone. Try these modules:\n\n"
-        elif "hard" in msg or "advanced" in msg or "challenge" in msg:
-            filtered = filtered.sort_values(["DFS", "FinalScore"], ascending=[True, False])
-            reply = "You’re looking for a challenge. These modules push your difficulty level more:\n\n"
-        elif "communication" in msg:
-            filtered = filtered[filtered["topic"] == "Communication"]
-            reply = "Focusing on communication-related content. Here are some options:\n\n"
-        elif "security" in msg:
-            filtered = filtered[filtered["topic"] == "Security"]
-            reply = "Focusing on security-related modules. These match that topic:\n\n"
+        if expl_parts:
+            reason_text = "; ".join(expl_parts)
         else:
-            reply = ("Based on your message, I suggest starting with the primary recommendation above, "
-                     "but here are the top few modules ranked for you:\n\n")
+            reason_text = "fits your overall learning pattern"
 
-        # Show top 3 from filtered
-        top_n = filtered.head(3)
-        for _, row in top_n.iterrows():
-            reply += f"- **{row['module_id']} – {row['title']}** ({row['type']}, " \
-                     f"{row['duration_min']:.0f} min, Score {row['FinalScore']:.3f})\n"
+        st.markdown(f"**Why this module?** It {reason_text}.")
 
-        st.markdown("**Assistant Response:**")
-        st.info(reply)
+        start_col, save_col = st.columns(2)
+        with start_col:
+            if st.button("▶️ Start Module"):
+                st.success(f"Great choice! Launching **{top['module_id']} – {top['title']}** (simulated).")
+        with save_col:
+            if st.button("📌 Save for Later"):
+                if top["module_id"] not in st.session_state.saved_modules:
+                    st.session_state.saved_modules.append(top["module_id"])
+                st.info(f"Saved **{top['module_id']} – {top['title']}** to your list.")
+
+        st.markdown("---")
+        st.markdown("**Ask or refine your recommendation:**")
+        user_msg = st.text_input("e.g., 'shorter', 'easier', 'more advanced', 'more communication than security'")
+
+        if st.button("Ask Assistant"):
+            msg = (user_msg or "").lower().strip()
+            reply = ""
+            filtered = scored.copy()
+
+            if "short" in msg or "shorter" in msg:
+                filtered = filtered.sort_values(["duration_min", "FinalScore"], ascending=[True, False])
+                reply = "You asked for something shorter. Here are high-scoring short options:\n\n"
+            elif "easy" in msg or "easier" in msg:
+                filtered = filtered.sort_values(["DFS", "FinalScore"], ascending=[False, False])
+                reply = "You asked for easier modules within your comfort zone. Try these:\n\n"
+            elif "hard" in msg or "advanced" in msg or "challenge" in msg:
+                filtered = filtered.sort_values(["DFS", "FinalScore"], ascending=[True, False])
+                reply = "You’re looking for a challenge. These push your difficulty level more:\n\n"
+            elif "communication" in msg:
+                filtered = filtered[filtered["topic"] == "Communication"]
+                reply = "Focusing on communication-related content. Here are some options:\n\n"
+            elif "security" in msg:
+                filtered = filtered[filtered["topic"] == "Security"]
+                reply = "Focusing on security-related modules. These match that topic:\n\n"
+            else:
+                reply = (
+                    "Based on your message, I suggest starting with the primary recommendation above, "
+                    "but here are the top few modules ranked for you:\n\n"
+                )
+
+            top_n = filtered.head(3)
+            for _, row in top_n.iterrows():
+                reply += (
+                    f"- **{row['module_id']} – {row['title']}** "
+                    f"({row['type']}, {row['duration_min']:.0f} min, Score {row['FinalScore']:.3f})\n"
+                )
+
+            st.markdown("**Assistant Response:**")
+            st.info(reply)
+
+
+# -----------------------------
+# 6. App Entry
+# -----------------------------
+if not st.session_state.logged_in:
+    show_login_screen()
+else:
+    show_main_app()
